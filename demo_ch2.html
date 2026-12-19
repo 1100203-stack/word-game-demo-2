@@ -35,7 +35,7 @@
   <div id="board"></div>
   <div id="info"></div>
   <div id="status"></div>
-  <div id="hint">方向鍵：移動／推字｜X：拆字｜V：吐出（）吞的字｜空白：刪字｜R：重來｜1-7：跳關</div>
+  <div id="hint">方向鍵：移動／推字｜X：拆字｜V：吐出（）吞的字｜空白：刪字｜R：重來｜1-8：跳關</div>
 
 <script>
   const splitRules = {
@@ -153,7 +153,7 @@
       goalText: "先用（）把「開」吃進肚子，再到「門打」右邊空格按 V 吐出來",
       unlockText: "大嘴吐出了「開」湊成「門打開」！走進右門",
       canDelete: false, canPush: true, useParens: true, canSpit: true,
-      start: { x: 1, y: 4 }, door: { x: 11, y: 4 }, openChar: "終",
+      start: { x: 1, y: 4 }, door: { x: 11, y: 4 }, openChar: "開",
       checkWin: rows => rows.some(line => line.includes("門打開")),
       map: [
         "牆牆牆牆牆牆牆牆牆牆牆牆",
@@ -161,6 +161,23 @@
         "牆　　（　開　　）　　牆",
         "牆　　牆　　　牆　　　牆",
         "牆我　門打　　　　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第二章 16：這裡有個破門，無法開啟",
+      goalText: "這裡有個破門，無法開啟（提示：把「破」推到牆壁旁邊）",
+      unlockText: "「破」打破了牆壁！從破洞走出去",
+      canDelete: true, canPush: true, isBreakWall: true,
+      start: { x: 1, y: 4 }, door: { x: 11, y: 3 }, openChar: "破",
+      checkWin: () => false,
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆　這裡有個破門　　　牆",
+        "牆　　無法開啟　　　　門",
+        "牆我　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
       ]
@@ -217,6 +234,8 @@
       infoEl.textContent = "（）肚子裡：空（推合上排的（）吞掉「開」，再到空格按 V 吐出）";
     } else if (lv.useParens) {
       infoEl.textContent = "規則：同一列只要形成（文字），中間被包住的字會直接消失";
+    } else if (lv.isBreakWall) {
+      infoEl.textContent = "右門無法開啟，試著讓「破」碰觸任一面外牆";
     } else {
       infoEl.textContent = "可拆字典：問→門+口｜明→日+月｜好→女+子｜休→人+木";
     }
@@ -270,6 +289,26 @@
   function updateDoorState() {
     applyParenEat();
     const lv = levels[levelIndex];
+    if (lv.isBreakWall && !doorUnlocked) {
+      for (let y = 1; y < grid.length - 1; y++) {
+        for (let x = 1; x < grid[y].length - 1; x++) {
+          if (grid[y][x] === "破") {
+            const dirs = [
+              { x: x + 1, y: y }, { x: x - 1, y: y },
+              { x: x, y: y + 1 }, { x: x, y: y - 1 }
+            ];
+            const wall = dirs.find(p => grid[p.y][p.x] === "牆");
+            if (wall) {
+              lv.door = { x: wall.x, y: wall.y };
+              doorUnlocked = true;
+              statusEl.textContent = lv.unlockText;
+              infoEl.textContent = "牆壁被「破」打破了一個洞！";
+              return;
+            }
+          }
+        }
+      }
+    }
     if (lv.isLoopRoom) {
       if (lv.checkWin(getCompactRows())) {
         statusEl.textContent = lv.unlockText;
@@ -334,7 +373,7 @@
           cell.textContent = ch;
         } else {
           if (splitRules[ch]) cell.classList.add("split");
-          else if ("門打開日出子不怪物扭動身體跑來了口一直再循環".includes(ch)) cell.classList.add("key");
+          else if ("門打開日出子不怪物扭動身體跑來了口一直再循環這裡有個破無開啟".includes(ch)) cell.classList.add("key");
           cell.textContent = ch;
         }
         boardEl.appendChild(cell);
@@ -344,7 +383,7 @@
 
   window.addEventListener("keydown", e => {
     const key = e.key.toLowerCase();
-    if (["1", "2", "3", "4", "5", "6", "7"].includes(key)) { loadLevel(Number(key) - 1); return; }
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(key)) { loadLevel(Number(key) - 1); return; }
     if (key === "r") { loadLevel(allCleared ? 0 : levelIndex); return; }
     if (allCleared) return;
 
@@ -378,7 +417,7 @@
           allCleared = true;
           stopMonster();
           titleEl.textContent = "第二章目前進度 完";
-          statusEl.textContent = "大嘴吞字又吐字成功！已完成第二章 9～15 關（按 R 重玩）";
+          statusEl.textContent = "用「破」打破牆壁逃出去了！已完成第二章 9～16 關（按 R 重玩）";
         }
         render();
         return;
@@ -508,6 +547,5 @@
     });
   });
 </script>
-
 </body>
 </html>
