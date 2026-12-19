@@ -25,7 +25,8 @@
   .monster-flee { background: #1e3a5f; color: #74c0fc; border-color: #339af0; font-weight: bold; }
   .door-closed { background: #3b1d1d; color: #ff8787; border-color: #a61e4d; }
   .door-open { background: #1b3a2b; color: #8ce99a; border-color: #40c057; font-weight: bold; }
-  #info, #status, #hint { display: none; }
+  #info, #status { display: none !important; }
+  #hint { margin-top: 8px; font-size: 14px; color: #aaa; }
 </style>
 </head>
 <body>
@@ -173,6 +174,18 @@
 
   const titleEl = document.getElementById("title");
   const boardEl = document.getElementById("board");
+    const hintEl = document.getElementById("hint");
+  const rawHint = "方向鍵：移動／推字｜X：拆字｜V：吐出（）吞的字｜空白：刪字｜R：重來｜1-8：跳關";
+  function scrambleText(str) {
+    const arr = [...str];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr.join("");
+  }
 
   function stopMonster() {
     if (monsterTimer) { clearInterval(monsterTimer); monsterTimer = null; }
@@ -209,6 +222,8 @@
     allCleared = false;
     monster = null; monsterTick = 0; stomach = [];
     titleEl.textContent = lv.name;
+	    hintEl.textContent = scrambleText(rawHint);
+
     if (lv.hasMonster) {
       monster = { x: 10, y: 1, fleeing: false };
       monsterTimer = setInterval(stepMonster, 320);
