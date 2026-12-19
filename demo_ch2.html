@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>文字遊戲 Demo - 第二章</title>
+<style>
+  body {
+    margin: 0; background: #10141c; color: #f5f5f5;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", monospace;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100vh; user-select: none;
+  }
+  #title { margin-bottom: 10px; font-size: 20px; font-weight: bold; color: #ffd43b; }
+  #board {
+    display: grid; grid-template-columns: repeat(12, 50px); grid-template-rows: repeat(7, 50px);
+    gap: 4px; padding: 12px; border: 2px solid #4c566a; background: #000;
+  }
+  .cell { display: flex; align-items: center; justify-content: center; font-size: 26px; border: 1px solid #222; }
+  .me { background: #f5f5f5; color: #000; font-weight: bold; }
+  .wall { color: #777; }
+  .split { background: #1e2d4a; color: #74c0fc; border-color: #339af0; font-weight: bold; }
+  .paren { background: #311d4a; color: #e599f7; border-color: #ae3ec9; font-weight: bold; }
+  .key { color: #ffd166; }
+  .monster { background: #5c121b; color: #ffd43b; border-color: #ff6b6b; font-weight: bold; }
+  .monster-flee { background: #1e3a5f; color: #74c0fc; border-color: #339af0; font-weight: bold; }
+  .door-closed { background: #3b1d1d; color: #ff8787; border-color: #a61e4d; }
+  .door-open { background: #1b3a2b; color: #8ce99a; border-color: #40c057; font-weight: bold; }
+  #info { margin-top: 12px; font-size: 16px; color: #74c0fc; min-height: 24px; }
+  #status { margin-top: 8px; font-size: 18px; min-height: 28px; color: #8ce99a; }
+  #hint { margin-top: 8px; font-size: 14px; color: #aaa; }
+</style>
+</head>
+<body>
+  <div id="title"></div>
+  <div id="board"></div>
+  <div id="info"></div>
+  <div id="status"></div>
+  <div id="hint">方向鍵：移動／推字｜X：拆字｜V：吐出（）吞的字｜空白：刪字｜R：重來｜1-7：跳關</div>
+
+<script>
+  const splitRules = {
+    "問": ["門", "口"],
+    "明": ["日", "月"],
+    "好": ["女", "子"],
+    "休": ["人", "木"]
+  };
+
+  const levels = [
+    {
+      name: "第二章 9：拆「問」借「門」",
+      goalText: "目標：對「問」按 X 拆成「門」和「口」，湊成「門打開」",
+      unlockText: "右邊的門開了！走進去",
+      canDelete: false, canPush: true,
+      start: { x: 1, y: 3 }, door: { x: 11, y: 3 }, openChar: "開",
+      checkWin: rows => rows.some(line => line.includes("門打開")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
+        "牆我　問　　打開　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第二章 10：拆「明」見「日」",
+      goalText: "目標：拆開「明」，把「日」推到「出」前面變成「日出」",
+      unlockText: "「日出」照亮了房間！走進右門",
+      canDelete: true, canPush: true,
+      start: { x: 1, y: 3 }, door: { x: 11, y: 3 }, openChar: "光",
+      checkWin: rows => rows.some(line => line.includes("日出")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆　　　明　　　　　　牆",
+        "牆我　　　　　出　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第二章 11：先拆後刪",
+      goalText: "目標：拆開「好」拿到「子」，湊成「門打開」並刪掉「不」",
+      unlockText: "門開了！走進右門前往第 12 關",
+      canDelete: true, canPush: true,
+      start: { x: 1, y: 3 }, door: { x: 11, y: 3 }, openChar: "開",
+      checkWin: rows => rows.some(line => line.includes("門打開")) && rows.some(line => line.includes("子")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆　　　好　　　　　　牆",
+        "牆我　　門打不開　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第二章 12：怪物扭動身體跑來了",
+      goalText: "怪物扭動身體跑來了！（刪掉「來」讓牠跑走）",
+      unlockText: "怪物扭動身體跑了！右邊的門開了",
+      canDelete: true, canPush: true, hasMonster: true,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 3 }, openChar: "開",
+      checkWin: rows => rows.join("").includes("怪物扭動身體跑了") && !rows.join("").includes("來"),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆我　　　　　　　　　牆",
+        "牆怪物扭動身體跑來了　門",
+        "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第二章 13：無限套娃的空間",
+      goalText: "出口開著，但走進去會回到這個房間（打破「循環」再走出去）",
+      unlockText: "套娃循環打破了！現在走進右邊的出口就能真正離開",
+      canDelete: true, canPush: true, isLoopRoom: true,
+      start: { x: 1, y: 3 }, door: { x: 11, y: 3 }, openChar: "出",
+      checkWin: rows => !rows.join("").includes("循環"),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆　　出口一直再循環　牆",
+        "牆我　　　　　　　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第二章 14：括號（）吞字",
+      goalText: "教學：本關不能刪字！推動（）把「不」包起來吃掉",
+      unlockText: "（）吃掉了中間的字！句子變成「門打開」，走進右門",
+      canDelete: false, canPush: true, useParens: true,
+      start: { x: 1, y: 3 }, door: { x: 11, y: 3 }, openChar: "開",
+      checkWin: rows => rows.some(line => line.includes("門打開")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆　　（　　　）　　　牆",
+        "牆我　門　打　不　開　門",
+        "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第二章 15：大嘴（）吞字再吐字",
+      goalText: "先用（）把「開」吃進肚子，再到「門打」右邊空格按 V 吐出來",
+      unlockText: "大嘴吐出了「開」湊成「門打開」！走進右門",
+      canDelete: false, canPush: true, useParens: true, canSpit: true,
+      start: { x: 1, y: 4 }, door: { x: 11, y: 4 }, openChar: "終",
+      checkWin: rows => rows.some(line => line.includes("門打開")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆　　（　開　　）　　牆",
+        "牆　　牆　　　牆　　　牆",
+        "牆我　門打　　　　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    }
+  ];
+  let levelIndex = 0, grid = [], px = 0, py = 0;
+  let dir = { x: 1, y: 0 }, doorUnlocked = false, allCleared = false;
+  let monster = null, monsterTimer = null, monsterTick = 0, loopCount = 0;
+  let stomach = [];
+
+  const titleEl = document.getElementById("title");
+  const boardEl = document.getElementById("board");
+  const infoEl = document.getElementById("info");
+  const statusEl = document.getElementById("status");
+
+  function stopMonster() {
+    if (monsterTimer) { clearInterval(monsterTimer); monsterTimer = null; }
+  }
+
+  function stepMonster() {
+    if (!monster || allCleared) return;
+    monsterTick++;
+    if (monster.fleeing) {
+      monster.x -= 1;
+      monster.y = monsterTick % 2 === 0 ? 1 : 2;
+      if (monster.x <= 0) {
+        monster = null;
+        stopMonster();
+      }
+      render();
+      return;
+    }
+    monster.y = monsterTick % 2 === 0 ? 1 : 2;
+    if (monsterTick % 3 === 0) {
+      monster.x = monster.x <= 3 ? 10 : monster.x - 1;
+    }
+    render();
+  }
+
+  function loadLevel(idx) {
+    stopMonster();
+    levelIndex = idx;
+    const lv = levels[levelIndex];
+    grid = lv.map.map(row => [...row]);
+    px = lv.start.x; py = lv.start.y; dir = { x: 1, y: 0 };
+    doorUnlocked = Boolean(lv.isLoopRoom);
+    allCleared = false;
+    monster = null; monsterTick = 0; loopCount = 0; stomach = [];
+    titleEl.textContent = lv.name;
+    statusEl.textContent = lv.goalText;
+    if (lv.isLoopRoom) {
+      infoEl.textContent = "目前套娃層數：第 1 層（直接走進右門會回到起點）";
+    } else if (lv.canSpit) {
+      infoEl.textContent = "（）肚子裡：空（推合上排的（）吞掉「開」，再到空格按 V 吐出）";
+    } else if (lv.useParens) {
+      infoEl.textContent = "規則：同一列只要形成（文字），中間被包住的字會直接消失";
+    } else {
+      infoEl.textContent = "可拆字典：問→門+口｜明→日+月｜好→女+子｜休→人+木";
+    }
+    if (lv.hasMonster) {
+      monster = { x: 10, y: 1, fleeing: false };
+      monsterTimer = setInterval(stepMonster, 320);
+    }
+    render();
+  }
+
+  function isDoorCell(x, y) {
+    const d = levels[levelIndex].door;
+    return x === d.x && y === d.y;
+  }
+
+  function applyParenEat() {
+    const eaten = [];
+    for (let y = 1; y < grid.length - 1; y++) {
+      let openX = -1;
+      for (let x = 1; x < grid[y].length - 1; x++) {
+        const ch = grid[y][x];
+        if (ch === "（") {
+          openX = x;
+        } else if (ch === "）" && openX !== -1) {
+          for (let i = openX + 1; i < x; i++) {
+            const inner = grid[y][i];
+            if (inner !== "　" && inner !== "我" && inner !== "牆" && !isDoorCell(i, y)) {
+              eaten.push(inner);
+              stomach.push(inner);
+              grid[y][i] = "　";
+            }
+          }
+          openX = -1;
+        }
+      }
+    }
+    if (eaten.length > 0) {
+      infoEl.textContent = "（）肚子裡：[ " + stomach.join("、") + " ]（面對空格按 V 吐出）";
+    }
+  }
+
+  function getCompactRows() {
+    return grid.map((row, y) =>
+      row
+        .filter((ch, x) => !isDoorCell(x, y) && ch !== "我" && ch !== "牆" && ch !== "（" && ch !== "）")
+        .join("")
+        .replace(/[\s　]/g, "")
+    );
+  }
+
+  function updateDoorState() {
+    applyParenEat();
+    const lv = levels[levelIndex];
+    if (lv.isLoopRoom) {
+      if (lv.checkWin(getCompactRows())) {
+        statusEl.textContent = lv.unlockText;
+        infoEl.textContent = "循環已解除！右門現在是真正的出口";
+      }
+      return;
+    }
+    if (doorUnlocked) return;
+    doorUnlocked = lv.checkWin(getCompactRows());
+    if (doorUnlocked && !allCleared) {
+      statusEl.textContent = lv.unlockText;
+      if (monster) monster.fleeing = true;
+    }
+  }
+
+  function trySplit(tx, ty) {
+    const ch = grid[ty][tx];
+    const parts = splitRules[ch];
+    if (!parts) return false;
+    const candidates = [
+      { x: tx + 1, y: ty }, { x: tx - 1, y: ty },
+      { x: tx, y: ty + 1 }, { x: tx, y: ty - 1 }
+    ];
+    const empty = candidates.find(p =>
+      p.y > 0 && p.y < grid.length - 1 &&
+      p.x > 0 && p.x < grid[0].length - 1 &&
+      !isDoorCell(p.x, p.y) && grid[p.y][p.x] === "　"
+    );
+    if (!empty) {
+      statusEl.textContent = "「" + ch + "」周圍沒有空格可以拆開！";
+      return true;
+    }
+    grid[ty][tx] = parts[0];
+    grid[empty.y][empty.x] = parts[1];
+    updateDoorState();
+    render();
+    return true;
+  }
+
+  function render() {
+    const lv = levels[levelIndex];
+    boardEl.innerHTML = "";
+    for (let y = 0; y < grid.length; y++) {
+      for (let x = 0; x < grid[y].length; x++) {
+        const ch = grid[y][x];
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        if (x === px && y === py) {
+          cell.classList.add("me");
+          cell.textContent = "我";
+        } else if (monster && x === monster.x && y === monster.y) {
+          cell.classList.add(monster.fleeing ? "monster-flee" : "monster");
+          cell.textContent = monster.fleeing ? "逃" : "怪";
+        } else if (isDoorCell(x, y)) {
+          cell.classList.add(doorUnlocked ? "door-open" : "door-closed");
+          cell.textContent = doorUnlocked ? lv.openChar : ch;
+        } else if (ch === "牆") {
+          cell.classList.add("wall");
+          cell.textContent = ch;
+        } else if (ch === "（" || ch === "）") {
+          cell.classList.add("paren");
+          cell.textContent = ch;
+        } else {
+          if (splitRules[ch]) cell.classList.add("split");
+          else if ("門打開日出子不怪物扭動身體跑來了口一直再循環".includes(ch)) cell.classList.add("key");
+          cell.textContent = ch;
+        }
+        boardEl.appendChild(cell);
+      }
+    }
+  }
+
+  window.addEventListener("keydown", e => {
+    const key = e.key.toLowerCase();
+    if (["1", "2", "3", "4", "5", "6", "7"].includes(key)) { loadLevel(Number(key) - 1); return; }
+    if (key === "r") { loadLevel(allCleared ? 0 : levelIndex); return; }
+    if (allCleared) return;
+
+    const lv = levels[levelIndex];
+    const moves = {
+      arrowup: { x: 0, y: -1 }, arrowdown: { x: 0, y: 1 },
+      arrowleft: { x: -1, y: 0 }, arrowright: { x: 1, y: 0 }
+    };
+
+    if (moves[key]) {
+      e.preventDefault();
+      dir = moves[key];
+      const nx = px + dir.x, ny = py + dir.y;
+      const target = grid[ny][nx];
+      const enteringDoor = isDoorCell(nx, ny) && doorUnlocked;
+      if (target === "　" || enteringDoor) {
+        if (enteringDoor && lv.isLoopRoom && !lv.checkWin(getCompactRows())) {
+          loopCount++;
+          grid[py][px] = "　";
+          px = lv.start.x;
+          py = lv.start.y;
+          grid[py][px] = "我";
+          statusEl.textContent = "你走出了出口……但又回到了同一個房間！（第 " + loopCount + " 次套娃）";
+          infoEl.textContent = "目前套娃層數：第 " + (loopCount + 1) + " 層（試著改寫「出口一直再循環」）";
+          render();
+          return;
+        }
+        grid[py][px] = "　"; grid[ny][nx] = "我"; px = nx; py = ny;
+        if (enteringDoor) {
+          if (levelIndex + 1 < levels.length) { loadLevel(levelIndex + 1); return; }
+          allCleared = true;
+          stopMonster();
+          titleEl.textContent = "第二章目前進度 完";
+          statusEl.textContent = "大嘴吞字又吐字成功！已完成第二章 9～15 關（按 R 重玩）";
+        }
+        render();
+        return;
+      }
+      if (lv.canPush && target !== "牆" && !isDoorCell(nx, ny)) {
+        const bx = nx + dir.x, by = ny + dir.y;
+        if (grid[by][bx] === "　" && !isDoorCell(bx, by)) {
+          grid[by][bx] = target; grid[ny][nx] = "我"; grid[py][px] = "　";
+          px = nx; py = ny;
+          updateDoorState();
+          render();
+        }
+      }
+      return;
+    }
+
+    if (key === "v" && stomach.length > 0) {
+      e.preventDefault();
+      const tx = px + dir.x, ty = py + dir.y;
+      if (!isDoorCell(tx, ty) && grid[ty][tx] === "　") {
+        grid[ty][tx] = stomach.shift();
+        infoEl.textContent = stomach.length > 0
+          ? "（）肚子裡：[ " + stomach.join("、") + " ]（面對空格按 V 吐出）"
+          : "（）肚子裡：空";
+        updateDoorState();
+        render();
+      }
+      return;
+    }
+
+    if (key === "x") {
+      e.preventDefault();
+      trySplit(px + dir.x, py + dir.y);
+      return;
+    }
+
+    if (e.code === "Space" && lv.canDelete) {
+      e.preventDefault();
+      const tx = px + dir.x, ty = py + dir.y;
+      const target = grid[ty][tx];
+      if (!isDoorCell(tx, ty) && target !== "牆" && target !== "　") {
+        grid[ty][tx] = "　";
+        updateDoorState();
+        render();
+      }
+    }
+  });
+
+  loadLevel(0);
+</script>
+<style>
+  #board {
+    max-width: 96vw;
+    box-sizing: border-box;
+    grid-template-columns: repeat(12, minmax(22px, 50px)) !important;
+    grid-auto-rows: minmax(28px, 50px);
+    grid-template-rows: none !important;
+    gap: 2px !important;
+    padding: 6px !important;
+  }
+  .cell { font-size: clamp(14px, 4.2vw, 26px) !important; }
+  #touch-pad {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    max-width: 96vw;
+    touch-action: manipulation;
+  }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 44px);
+    gap: 4px;
+  }
+  .acts {
+    display: grid;
+    grid-template-columns: repeat(3, 56px);
+    gap: 6px;
+  }
+  .tbtn {
+    background: #1f2937;
+    color: #f8fafc;
+    border: 1px solid #64748b;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    padding: 8px 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .tbtn:active { background: #475569; }
+</style>
+<div id="touch-pad">
+  <div class="dpad">
+    <div></div>
+    <button type="button" class="tbtn" data-key="ArrowUp">↑</button>
+    <div></div>
+    <button type="button" class="tbtn" data-key="ArrowLeft">←</button>
+    <button type="button" class="tbtn" data-key="ArrowDown">↓</button>
+    <button type="button" class="tbtn" data-key="ArrowRight">→</button>
+    <div></div><div></div><div></div>
+  </div>
+  <div class="acts">
+    <button type="button" class="tbtn" data-key=" " data-code="Space">刪</button>
+    <button type="button" class="tbtn" data-key="x">拆 X</button>
+    <button type="button" class="tbtn" data-key="v">吐 V</button>
+    <button type="button" class="tbtn" data-key="e">E</button>
+    <button type="button" class="tbtn" data-key="f">石 F</button>
+    <button type="button" class="tbtn" data-key="c">放 C</button>
+    <button type="button" class="tbtn" data-key="t">試 T</button>
+    <button type="button" class="tbtn" data-key="r">重 R</button>
+  </div>
+</div>
+<script>
+  document.querySelectorAll("#touch-pad .tbtn").forEach(function (btn) {
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      window.dispatchEvent(new KeyboardEvent("keydown", {
+        key: btn.dataset.key,
+        code: btn.dataset.code || "",
+        bubbles: true,
+        cancelable: true
+      }));
+    });
+  });
+</script>
+
+</body>
+</html>

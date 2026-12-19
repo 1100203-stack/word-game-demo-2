@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>文字遊戲 Demo</title>
+<style>
+  body {
+    margin: 0; background: #111; color: #f5f5f5;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", monospace;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100vh; user-select: none;
+  }
+  #title { margin-bottom: 10px; font-size: 20px; font-weight: bold; color: #e9ecef; }
+  #board {
+    display: grid; grid-template-columns: repeat(12, 50px); grid-template-rows: repeat(5, 50px);
+    gap: 4px; padding: 12px; border: 2px solid #555; background: #000;
+  }
+  .cell { display: flex; align-items: center; justify-content: center; font-size: 26px; border: 1px solid #222; }
+  .me { background: #f5f5f5; color: #000; font-weight: bold; }
+  .wall { color: #777; }
+  .key { color: #ffd166; }
+  .bright { background: #3b3314; color: #ffe066; border-color: #fcc419; font-weight: bold; }
+  .boss { background: #4a151b; color: #ff6b6b; border-color: #fa5252; font-weight: bold; }
+  .big-boss { background: #6b111a; color: #ffd43b; border-color: #ff6b6b; font-weight: bold; }
+  .knife { color: #ff8787; font-weight: bold; }
+  .stone { color: #74c0fc; font-weight: bold; }
+  .door-closed { background: #3b1d1d; color: #ff8787; border-color: #a61e4d; }
+  .door-open { background: #1b3a2b; color: #8ce99a; border-color: #40c057; font-weight: bold; }
+  #bag { margin-top: 12px; font-size: 16px; color: #74c0fc; min-height: 24px; }
+  #status { margin-top: 8px; font-size: 18px; min-height: 28px; color: #8ce99a; }
+  #hint { margin-top: 8px; font-size: 14px; color: #aaa; }
+</style>
+</head>
+<body>
+  <div id="title"></div>
+  <div id="board"></div>
+  <div id="bag"></div>
+  <div id="status"></div>
+  <div id="hint">方向鍵：移動／推｜空白：刪｜E：加字／換筆刷｜C：放字｜T：試玩｜F：丟石｜R：重來｜1-8：跳關</div>
+
+<script>
+  const levels = [
+    {
+      name: "第 1 關：刪",
+      goalText: "目標：刪掉多餘的字讓「門打開」，再走進右邊的門",
+      unlockText: "右邊的門開了！走進去",
+      canDelete: true, canPush: false, addChars: [], keepOpenOnceUnlocked: false,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 2 }, hideDoorUntilOpen: false,
+      openChar: "開", keyChars: "門打不開",
+      checkWin: rows => rows.some(line => line.includes("門打開")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆我　　門打不開　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第 2 關：推",
+      goalText: "目標：把字推成同一行的「門打開」（本關不能刪字）",
+      unlockText: "右邊的門開了！走進去",
+      canDelete: false, canPush: true, addChars: [], keepOpenOnceUnlocked: false,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 2 }, hideDoorUntilOpen: false,
+      openChar: "開", keyChars: "門打不開",
+      checkWin: rows => rows.some(line => line.includes("門打開")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　打　　　　　牆",
+        "牆我　　門　　開　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第 3 關：四周都是牆",
+      goalText: "這裡似乎沒有一條縫隙（可刪、可推）",
+      unlockText: "上方的牆裂開了一條縫隙！走出去",
+      canDelete: true, canPush: true, addChars: [], keepOpenOnceUnlocked: true,
+      start: { x: 1, y: 1 }, door: { x: 6, y: 0 }, hideDoorUntilOpen: true,
+      openChar: "縫", keyChars: "這裡似乎沒有一條縫隙",
+      checkWin: rows => rows.some(line => line.includes("有一條縫隙") && !line.includes("沒")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆我　　　　　　　　　牆",
+        "牆這裡似乎沒有一條縫隙牆",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第 4 關：加字",
+      goalText: "目標：走到空格旁按 E 加字，湊成「門打開」",
+      unlockText: "右邊的門開了！走進去",
+      canDelete: true, canPush: true, addChars: ["開"], keepOpenOnceUnlocked: true,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 2 }, hideDoorUntilOpen: false,
+      openChar: "開", keyChars: "門打開",
+      checkWin: rows => rows.some(line => line.includes("門打開")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆我　　門打　　　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第 5 關：小 BOSS",
+      goalText: "目標：閃避「刀」，按 F 丟「石」讓 BOSS 沒「血」",
+      unlockText: "BOSS 沒「血」了！右邊的門開了，走進去",
+      canDelete: true, canPush: false, addChars: [], isBossLevel: true, bossMaxHp: 3, keepOpenOnceUnlocked: true,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 2 }, hideDoorUntilOpen: false,
+      openChar: "開", keyChars: "",
+      checkWin: () => bossHp <= 0,
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆我　　　　　　　　魔門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第 6 關：組字（日月成明）",
+      goalText: "這裡太暗了：把「日」和「月」推到相鄰拼成「明」",
+      unlockText: "「日」「月」合體成「明」了！房間亮起來，走進右門",
+      canDelete: false, canPush: true, addChars: [], combineSunMoon: true, keepOpenOnceUnlocked: true,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 2 }, hideDoorUntilOpen: false,
+      openChar: "開", keyChars: "日月明",
+      checkWin: rows => rows.some(line => line.includes("明")),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　日　　　　　　牆",
+        "牆我　　　　　月　　　門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第 7 關：Demo 製作者",
+      goalText: "編輯模式：E 換字、C 放置／清除（放「魔」可做躲避關），按 T 試玩",
+      unlockText: "自製關卡過關！走進右門（按 T 回編輯模式）",
+      canDelete: true, canPush: true, addChars: [], isMaker: true, keepOpenOnceUnlocked: true,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 2 }, hideDoorUntilOpen: false,
+      openChar: "開", keyChars: "門打不開",
+      checkWin: rows => (makerHasBoss ? bossHp <= 0 : rows.some(line => line.includes("門打開"))),
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆我　　門打不開　　魔門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    },
+    {
+      name: "第 8 關：大 BOSS（第一章結尾）",
+      goalText: "終戰：閃避雙「刀」，按 F 丟「石」打光大 BOSS 的 6 滴「血」",
+      unlockText: "大 BOSS 倒下了！走進右門完成第一章",
+      canDelete: true, canPush: false, addChars: [], isBossLevel: true, isBigBoss: true, bossMaxHp: 6, keepOpenOnceUnlocked: true,
+      start: { x: 1, y: 2 }, door: { x: 11, y: 2 }, hideDoorUntilOpen: false,
+      openChar: "終", keyChars: "",
+      checkWin: () => bossHp <= 0,
+      map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　　　　　　　　　牆",
+        "牆我　　　　　　　　王門",
+        "牆　　　　　　　　　　牆",
+        "牆牆牆牆牆牆牆牆牆牆牆牆"
+      ]
+    }
+  ];
+  const palette = ["魔", "牆", "門", "打", "不", "開"];
+  const makerSaveKey = "word_demo_maker_v1";
+  let paletteIdx = 0, makerTesting = false, makerHasBoss = false, makerDraft = null;
+  let levelIndex = 0, grid = [], bag = [], px = 0, py = 0;
+  let dir = { x: 1, y: 0 }, doorUnlocked = false, allCleared = false, playerDead = false;
+  let bossPos = { x: 10, y: 2 }, bossHp = 3, bossDirY = 1, knives = [], stones = [], bossTimer = null, bossTick = 0;
+  let surviveTicks = 0;
+  const dodgeGoalTicks = 42;
+
+  const titleEl = document.getElementById("title");
+  const boardEl = document.getElementById("board");
+  const bagEl = document.getElementById("bag");
+  const statusEl = document.getElementById("status");
+
+  function stopBossLoop() {
+    if (bossTimer) { clearInterval(bossTimer); bossTimer = null; }
+  }
+
+  function bossActive() {
+    const lv = levels[levelIndex];
+    return lv.isBossLevel || (lv.isMaker && makerTesting && makerHasBoss);
+  }
+
+  function startMakerPlay() {
+    stopBossLoop();
+    makerDraft = grid.map(row => [...row]);
+    makerTesting = true;
+    makerHasBoss = false;
+    knives = []; stones = []; bossHp = 0; bossDirY = 1; bossTick = 0; surviveTicks = 0;
+    doorUnlocked = false; playerDead = false;
+    for (let y = 1; y < grid.length - 1; y++) {
+      for (let x = 1; x < grid[y].length - 1; x++) {
+        if (grid[y][x] === "魔") {
+          if (!makerHasBoss) {
+            makerHasBoss = true;
+            bossPos = { x: x, y: y };
+            bossHp = 3;
+          }
+          grid[y][x] = "　";
+        }
+      }
+    }
+    if (makerHasBoss) {
+      statusEl.textContent = "躲避遊戲：撐過 10 秒或丟「石」打光「血」（按 T 回編輯）";
+      bossTimer = setInterval(stepBossLevel, 240);
+    } else {
+      statusEl.textContent = "試玩謎題關：湊成「門打開」過關，按 T 回編輯";
+      updateDoorState();
+    }
+    render();
+  }
+
+  function stopMakerPlay() {
+    stopBossLoop();
+    makerTesting = false;
+    makerHasBoss = false;
+    knives = []; stones = []; doorUnlocked = false; playerDead = false; surviveTicks = 0;
+    if (makerDraft) {
+      grid = makerDraft.map(row => [...row]);
+      for (let y = 0; y < grid.length; y++) {
+        for (let x = 0; x < grid[y].length; x++) {
+          if (grid[y][x] === "我") { px = x; py = y; }
+        }
+      }
+    }
+    statusEl.textContent = levels[levelIndex].goalText;
+    render();
+  }
+
+  function loadLevel(idx) {
+    stopBossLoop();
+    levelIndex = idx;
+    const lv = levels[levelIndex];
+    grid = lv.map.map(row => [...row]);
+    if (lv.isMaker) {
+      const saved = localStorage.getItem(makerSaveKey);
+      if (saved) grid = JSON.parse(saved).map(row => [...row]);
+    }
+    bag = [...lv.addChars];
+    px = lv.start.x; py = lv.start.y; dir = { x: 1, y: 0 };
+    doorUnlocked = false; allCleared = false; playerDead = false;
+    makerTesting = false; makerHasBoss = false; makerDraft = null;
+    knives = []; stones = []; bossHp = lv.bossMaxHp || 3;
+    bossPos = { x: 10, y: 2 }; bossDirY = 1; bossTick = 0; surviveTicks = 0;
+    titleEl.textContent = lv.name;
+    statusEl.textContent = lv.goalText;
+    if (lv.isBossLevel) bossTimer = setInterval(stepBossLevel, lv.isBigBoss ? 210 : 240);
+    render();
+  }
+
+  function stepBossLevel() {
+    if (playerDead || allCleared || !bossActive()) return;
+    const lv = levels[levelIndex];
+    bossTick++;
+    if (lv.isMaker && makerTesting && !doorUnlocked) {
+      surviveTicks++;
+      const left = Math.max(0, Math.ceil((dodgeGoalTicks - surviveTicks) * 0.24));
+      if (surviveTicks >= dodgeGoalTicks) {
+        doorUnlocked = true;
+        knives = [];
+        statusEl.textContent = "躲避成功！右門開了（按 T 回編輯）";
+      } else {
+        statusEl.textContent = "躲避遊戲：再撐 " + left + " 秒開門（按 T 回編輯）";
+      }
+    }
+    stones = stones.filter(s => {
+      const nx = s.x + 1;
+      if (nx >= 11) return false;
+      if (bossHp > 0 && nx === bossPos.x && s.y === bossPos.y) {
+        bossHp--;
+        if (bossHp <= 0) {
+          doorUnlocked = true;
+          knives = [];
+          statusEl.textContent = lv.unlockText;
+        }
+        return false;
+      }
+      s.x = nx;
+      return true;
+    });
+    knives = knives.filter(k => {
+      const nx = k.x - 1;
+      if (nx <= 0) return false;
+      const hitStone = stones.findIndex(s => (s.x === nx || s.x === k.x) && s.y === k.y);
+      if (hitStone !== -1) { stones.splice(hitStone, 1); return false; }
+      if (nx === px && k.y === py) {
+        playerDead = true;
+        stopBossLoop();
+        statusEl.textContent = lv.isMaker
+          ? "被「刀」擊中了！（按 T 回編輯或 R 重置）"
+          : "被「刀」擊中了！（按 R 重來本關）";
+        return false;
+      }
+      k.x = nx;
+      return true;
+    });
+    const fireRate = lv.isBigBoss && bossHp <= 3 ? 2 : 3;
+    if (!doorUnlocked && bossHp > 0 && bossTick % fireRate === 0) {
+      let nextY = bossPos.y + bossDirY;
+      if (nextY < 1 || nextY > 3) { bossDirY *= -1; nextY = bossPos.y + bossDirY; }
+      bossPos.y = nextY;
+      if (bossPos.x - 1 > 0) knives.push({ x: bossPos.x - 1, y: bossPos.y });
+      if (lv.isBigBoss) {
+        const altY = bossPos.y === 2 ? 1 : 2;
+        knives.push({ x: bossPos.x - 1, y: altY });
+      }
+    }
+    render();
+  }
+  function combineAdjacentChars() {
+    if (!levels[levelIndex].combineSunMoon) return;
+    for (let y = 1; y < grid.length - 1; y++) {
+      for (let x = 1; x < grid[y].length - 2; x++) {
+        const pair = grid[y][x] + grid[y][x + 1];
+        if (pair === "日月" || pair === "月日") {
+          grid[y][x] = "明";
+          grid[y][x + 1] = "　";
+        }
+      }
+    }
+  }
+
+  function isDoorCell(x, y) {
+    const d = levels[levelIndex].door;
+    return x === d.x && y === d.y;
+  }
+
+  function updateDoorState() {
+    combineAdjacentChars();
+    const lv = levels[levelIndex];
+    if (lv.isMaker && !makerTesting) return;
+    if (lv.keepOpenOnceUnlocked && doorUnlocked) return;
+    const compactRows = grid.map((row, y) =>
+      row.filter((_, x) => !isDoorCell(x, y)).join("").replace(/　/g, "")
+    );
+    doorUnlocked = lv.checkWin(compactRows);
+    if (doorUnlocked && !allCleared) statusEl.textContent = lv.unlockText;
+    else if (!allCleared) statusEl.textContent = lv.goalText;
+  }
+
+  function render() {
+    const lv = levels[levelIndex];
+    const hasBoss = bossActive();
+    boardEl.innerHTML = "";
+    for (let y = 0; y < grid.length; y++) {
+      for (let x = 0; x < grid[y].length; x++) {
+        let ch = grid[y][x];
+        if (lv.isBossLevel && (ch === "魔" || ch === "王")) ch = "　";
+        const isDoor = isDoorCell(x, y);
+        const showAsDoor = isDoor && (!lv.hideDoorUntilOpen || doorUnlocked);
+        const isBoss = hasBoss && bossHp > 0 && x === bossPos.x && y === bossPos.y;
+        const hasKnife = hasBoss && knives.some(k => k.x === x && k.y === y);
+        const hasStone = hasBoss && stones.some(s => s.x === x && s.y === y);
+        const cell = document.createElement("div");
+        cell.className = "cell";
+
+        if (x === px && y === py) { cell.classList.add("me"); cell.textContent = "我"; }
+        else if (isBoss || (lv.isMaker && !makerTesting && ch === "魔")) {
+          cell.classList.add(lv.isBigBoss ? "big-boss" : "boss");
+          cell.textContent = lv.isBigBoss ? "王" : "魔";
+        } else if (hasKnife) { cell.classList.add("knife"); cell.textContent = "刀"; }
+        else if (hasStone) { cell.classList.add("stone"); cell.textContent = "石"; }
+        else if (showAsDoor) {
+          cell.classList.add(doorUnlocked ? "door-open" : "door-closed");
+          cell.textContent = doorUnlocked ? lv.openChar : ch;
+        } else if (ch === "牆") { cell.classList.add("wall"); cell.textContent = ch; }
+        else {
+          if (ch === "明") cell.classList.add("bright");
+          else if (lv.keyChars.includes(ch)) cell.classList.add("key");
+          cell.textContent = ch;
+        }
+        boardEl.appendChild(cell);
+      }
+    }
+    if (lv.isMaker && !makerTesting) {
+      bagEl.textContent = "目前筆刷：「" + palette[paletteIdx] + "」（E 切換｜C 放置／清除面前格｜T 開始試玩）";
+    } else if (hasBoss) {
+      bagEl.textContent = bossHp > 0
+        ? (lv.isBigBoss ? "大 BOSS 狀態：" : "BOSS 狀態：") + "血".repeat(bossHp) + "（按 F 往右丟「石」，空白鍵可刪面前「刀」）"
+        : "沒「血」了！";
+    } else {
+      bagEl.textContent = bag.length > 0
+        ? "可加入的字：[ " + bag.join("、") + " ]（按 E 放到面前空格）"
+        : "";
+    }
+  }
+
+  window.addEventListener("keydown", e => {
+    const key = e.key.toLowerCase();
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(key)) { loadLevel(Number(key) - 1); return; }
+    if (key === "r") { loadLevel(allCleared ? 0 : levelIndex); return; }
+    const lv = levels[levelIndex];
+    if (key === "t" && lv.isMaker) {
+      e.preventDefault();
+      if (makerTesting) stopMakerPlay();
+      else startMakerPlay();
+      return;
+    }
+    if (allCleared || playerDead) return;
+
+    const moves = {
+      arrowup: { x: 0, y: -1 }, arrowdown: { x: 0, y: 1 },
+      arrowleft: { x: -1, y: 0 }, arrowright: { x: 1, y: 0 }
+    };
+
+    if (moves[key]) {
+      e.preventDefault();
+      dir = moves[key];
+      const nx = px + dir.x, ny = py + dir.y;
+      if (ny < 0 || ny >= grid.length || nx < 0 || nx >= grid[0].length) return;
+      const target = grid[ny][nx];
+      const enteringDoor = isDoorCell(nx, ny) && doorUnlocked;
+      const blockedByBoss = bossActive() && bossHp > 0 && nx === bossPos.x && ny === bossPos.y;
+
+      if (!blockedByBoss && (target === "　" || (lv.isBossLevel && (target === "魔" || target === "王")) || enteringDoor)) {
+        if (bossActive() && knives.some(k => k.x === nx && k.y === ny)) {
+          playerDead = true;
+          stopBossLoop();
+          statusEl.textContent = "撞到「刀」了！（按 R 重來本關）";
+          render();
+          return;
+        }
+        grid[py][px] = "　"; grid[ny][nx] = "我"; px = nx; py = ny;
+        if (enteringDoor) {
+          if (levelIndex + 1 < levels.length) { loadLevel(levelIndex + 1); return; }
+          allCleared = true;
+          stopBossLoop();
+          titleEl.textContent = "第一章 完";
+          statusEl.textContent = "恭喜擊敗大 BOSS，完成第一章全部 8 關！（按 R 從第 1 關重玩）";
+        }
+        render();
+        return;
+      }
+
+      if (lv.canPush && !(lv.isMaker && !makerTesting) && target !== "牆" && !isDoorCell(nx, ny) && !blockedByBoss) {
+        const bx = nx + dir.x, by = ny + dir.y;
+        if (grid[by][bx] === "　" && !isDoorCell(bx, by)) {
+          grid[by][bx] = target; grid[ny][nx] = "我"; grid[py][px] = "　";
+          px = nx; py = ny;
+          updateDoorState();
+          render();
+        }
+      }
+      return;
+    }
+
+    if (lv.isMaker && !makerTesting) {
+      if (key === "e") {
+        e.preventDefault();
+        paletteIdx = (paletteIdx + 1) % palette.length;
+        render();
+        return;
+      }
+      if (key === "c") {
+        e.preventDefault();
+        const tx = px + dir.x, ty = py + dir.y;
+        if (ty > 0 && ty < grid.length - 1 && tx > 0 && tx < grid[0].length - 1 && !isDoorCell(tx, ty)) {
+          grid[ty][tx] = grid[ty][tx] === "　" ? palette[paletteIdx] : "　";
+          localStorage.setItem(makerSaveKey, JSON.stringify(grid));
+          render();
+        }
+        return;
+      }
+    }
+
+    if (key === "f" && bossActive() && bossHp > 0) {
+      e.preventDefault();
+      if (px + 1 < 11) { stones.push({ x: px + 1, y: py }); render(); }
+      return;
+    }
+
+    if (key === "e" && bag.length > 0) {
+      e.preventDefault();
+      const tx = px + dir.x, ty = py + dir.y;
+      if (!isDoorCell(tx, ty) && grid[ty][tx] === "　") {
+        grid[ty][tx] = bag.shift();
+        updateDoorState();
+        render();
+      }
+      return;
+    }
+
+    if (e.code === "Space" && lv.canDelete) {
+      e.preventDefault();
+      const tx = px + dir.x, ty = py + dir.y;
+      if (bossActive()) {
+        const kIdx = knives.findIndex(k => k.x === tx && k.y === ty);
+        if (kIdx !== -1) { knives.splice(kIdx, 1); render(); return; }
+      }
+      const target = grid[ty][tx];
+      const lockedBorder = ty === 0 || ty === grid.length - 1 || tx === 0 || tx === grid[0].length - 1;
+      const canErase = lv.isMaker && !makerTesting
+        ? !lockedBorder
+        : (target !== "牆" && target !== "魔" && target !== "王");
+      if (!isDoorCell(tx, ty) && target !== "　" && canErase) {
+        grid[ty][tx] = "　";
+        updateDoorState();
+        render();
+      }
+    }
+  });
+
+  loadLevel(0);
+</script>
+<style>
+  #board {
+    max-width: 96vw;
+    box-sizing: border-box;
+    grid-template-columns: repeat(12, minmax(22px, 50px)) !important;
+    grid-auto-rows: minmax(28px, 50px);
+    grid-template-rows: none !important;
+    gap: 2px !important;
+    padding: 6px !important;
+  }
+  .cell { font-size: clamp(14px, 4.2vw, 26px) !important; }
+  #touch-pad {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    max-width: 96vw;
+    touch-action: manipulation;
+  }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 44px);
+    gap: 4px;
+  }
+  .acts {
+    display: grid;
+    grid-template-columns: repeat(3, 56px);
+    gap: 6px;
+  }
+  .tbtn {
+    background: #1f2937;
+    color: #f8fafc;
+    border: 1px solid #64748b;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    padding: 8px 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .tbtn:active { background: #475569; }
+</style>
+<div id="touch-pad">
+  <div class="dpad">
+    <div></div>
+    <button type="button" class="tbtn" data-key="ArrowUp">↑</button>
+    <div></div>
+    <button type="button" class="tbtn" data-key="ArrowLeft">←</button>
+    <button type="button" class="tbtn" data-key="ArrowDown">↓</button>
+    <button type="button" class="tbtn" data-key="ArrowRight">→</button>
+    <div></div><div></div><div></div>
+  </div>
+  <div class="acts">
+    <button type="button" class="tbtn" data-key=" " data-code="Space">刪</button>
+    <button type="button" class="tbtn" data-key="x">拆 X</button>
+    <button type="button" class="tbtn" data-key="v">吐 V</button>
+    <button type="button" class="tbtn" data-key="e">E</button>
+    <button type="button" class="tbtn" data-key="f">石 F</button>
+    <button type="button" class="tbtn" data-key="c">放 C</button>
+    <button type="button" class="tbtn" data-key="t">試 T</button>
+    <button type="button" class="tbtn" data-key="r">重 R</button>
+  </div>
+</div>
+<script>
+  document.querySelectorAll("#touch-pad .tbtn").forEach(function (btn) {
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      window.dispatchEvent(new KeyboardEvent("keydown", {
+        key: btn.dataset.key,
+        code: btn.dataset.code || "",
+        bubbles: true,
+        cancelable: true
+      }));
+    });
+  });
+</script>
+
+</body>
+</html>
