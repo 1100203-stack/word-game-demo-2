@@ -12,7 +12,7 @@
   }
   #title { margin-bottom: 10px; font-size: 20px; font-weight: bold; color: #ffd43b; }
   #board {
-    display: grid; grid-template-columns: repeat(12, 50px); grid-template-rows: repeat(7, 50px);
+    display: grid; grid-template-columns: repeat(12, 50px); grid-template-rows: repeat(8, 50px);
     gap: 4px; padding: 12px; border: 2px solid #4c566a; background: #000;
   }
   .cell { display: flex; align-items: center; justify-content: center; font-size: 26px; border: 1px solid #222; }
@@ -21,6 +21,11 @@
   .split { background: #1e2d4a; color: #74c0fc; border-color: #339af0; font-weight: bold; }
   .paren { background: #311d4a; color: #e599f7; border-color: #ae3ec9; font-weight: bold; }
   .key { color: #ffd166; }
+  .power-box {
+    background: #423308; color: #ffe066;
+    border: 2px solid #fcc419; box-shadow: 0 0 10px #fcc419; font-weight: bold;
+  }
+  .power-ready { background: #1b3a2b; color: #8ce99a; border-color: #40c057; font-weight: bold; }
   .monster { background: #5c121b; color: #ffd43b; border-color: #ff6b6b; font-weight: bold; }
   .monster-flee { background: #1e3a5f; color: #74c0fc; border-color: #339af0; font-weight: bold; }
   .door-closed { background: #3b1d1d; color: #ff8787; border-color: #a61e4d; }
@@ -57,6 +62,7 @@
         "牆我　問　　打開　　　門",
         "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
       ]
     },
@@ -70,6 +76,7 @@
         "牆　　　　　　　　　　牆",
         "牆　　　明　　　　　　牆",
         "牆我　　　　　出　　　門",
+        "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
@@ -87,6 +94,7 @@
         "牆我　　門打不開　　　門",
         "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
       ]
     },
@@ -100,6 +108,7 @@
         "牆　　　　　　　　　　牆",
         "牆我　　　　　　　　　牆",
         "牆怪物扭動身體跑來了　門",
+        "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
@@ -117,6 +126,7 @@
         "牆我　　　　　　　　　門",
         "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
       ]
     },
@@ -130,6 +140,7 @@
         "牆　　　　　　　　　　牆",
         "牆　　（　　　）　　　牆",
         "牆我　門　打　不　開　門",
+        "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
@@ -147,6 +158,7 @@
         "牆　　牆　　　牆　　　牆",
         "牆我　門打　　　　　　門",
         "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
       ]
     },
@@ -162,8 +174,25 @@
         "牆　　無法開啟　　　　門",
         "牆我　　　　　　　　　牆",
         "牆　　　　　　　　　　牆",
+        "牆　　　　　　　　　　牆",
         "牆牆牆牆牆牆牆牆牆牆牆牆"
       ]
+    },
+    {
+      name: "17",
+      canDelete: true, canPush: true, multiPush: true, isPoemPower: true,
+      start: { x: 1, y: 4 }, door: { x: 11, y: 4 }, openChar: "破",
+      checkWin: () => false,
+          map: [
+        "牆牆牆牆牆牆牆牆牆牆牆牆",
+        "牆　　墨落成文驚",
+        "牆　　　　筆底生字映",
+        "牆　一念既就",
+        "牆我　　　萬象皆是",
+        "牆　　聚墨為力開",
+        "牆　　　蓄勢成量破",
+        "牆牆牆牆牆牆牆牆牆牆牆 "
+      ].map(r => r.replace(/ /g, "　").padEnd(11, "　") + "牆")
     }
   ];
   let levelIndex = 0, grid = [], px = 0, py = 0;
@@ -171,11 +200,13 @@
   let doorUnlocked = false, allCleared = false;
   let monster = null, monsterTimer = null, monsterTick = 0;
   let stomach = [];
+  let poemState = "idle", boxCells = [], boxTimer = null;
 
   const titleEl = document.getElementById("title");
   const boardEl = document.getElementById("board");
-    const hintEl = document.getElementById("hint");
-  const rawHint = "方向鍵：移動／推字｜X：拆字｜V：吐出（）吞的字｜空白：刪字｜R：重來｜1-8：跳關";
+  const hintEl = document.getElementById("hint");
+  const rawHint = "方向鍵：移動／推字｜X：拆字｜V：吐出（）吞的字｜空白：刪字｜R：重來｜1-9：跳關";
+
   function scrambleText(str) {
     const arr = [...str];
     for (let i = arr.length - 1; i > 0; i--) {
@@ -213,6 +244,7 @@
 
   function loadLevel(idx) {
     stopMonster();
+    if (boxTimer) { clearTimeout(boxTimer); boxTimer = null; }
     levelIndex = idx;
     const lv = levels[levelIndex];
     grid = lv.map.map(row => [...row]);
@@ -221,9 +253,9 @@
     doorUnlocked = Boolean(lv.isLoopRoom);
     allCleared = false;
     monster = null; monsterTick = 0; stomach = [];
+    poemState = "idle"; boxCells = [];
     titleEl.textContent = lv.name;
-	    hintEl.textContent = scrambleText(rawHint);
-
+    hintEl.textContent = scrambleText(rawHint);
     if (lv.hasMonster) {
       monster = { x: 10, y: 1, fleeing: false };
       monsterTimer = setInterval(stepMonster, 320);
@@ -265,9 +297,38 @@
     );
   }
 
+  function checkPoemVertical() {
+    if (poemState !== "idle") return;
+    const targetWord = "文字就是力量";
+    for (let x = 1; x < grid[0].length - 1; x++) {
+      for (let y = 1; y <= grid.length - 1 - targetWord.length; y++) {
+        let str = "";
+        const cells = [];
+        for (let k = 0; k < targetWord.length; k++) {
+          str += grid[y + k][x];
+          cells.push({ x: x, y: y + k });
+        }
+        if (str === targetWord) {
+          poemState = "boxing";
+          boxCells = cells;
+          boxTimer = setTimeout(function () {
+            poemState = "ready";
+            boxCells = [];
+            render();
+          }, 1000);
+          return;
+        }
+      }
+    }
+  }
+
   function updateDoorState() {
     applyParenEat();
     const lv = levels[levelIndex];
+    if (lv.isPoemPower) {
+      checkPoemVertical();
+      return;
+    }
     if (lv.isBreakWall && !doorUnlocked) {
       for (let y = 1; y < grid.length - 1; y++) {
         for (let x = 1; x < grid[y].length - 1; x++) {
@@ -322,6 +383,7 @@
         const ch = grid[y][x];
         const cell = document.createElement("div");
         cell.className = "cell";
+        const isBoxed = boxCells.some(c => c.x === x && c.y === y);
         if (x === px && y === py) {
           cell.classList.add("me");
           cell.textContent = "我";
@@ -338,8 +400,10 @@
           cell.classList.add("paren");
           cell.textContent = ch;
         } else {
-          if (splitRules[ch]) cell.classList.add("split");
-          else if ("門打開日出子不怪物扭動身體跑來了口一直再循環這裡有個破無開啟，".includes(ch)) cell.classList.add("key");
+          if (isBoxed) cell.classList.add("power-box");
+          else if (lv.isPoemPower && poemState === "ready" && "文字就是力量".includes(ch)) cell.classList.add("power-ready");
+          else if (splitRules[ch]) cell.classList.add("split");
+          else if ("門打開日出子不怪物扭動身體跑來了口一直再循環這裡有個破無開啟，文字就是力量".includes(ch)) cell.classList.add("key");
           cell.textContent = ch;
         }
         boardEl.appendChild(cell);
@@ -349,9 +413,9 @@
 
   window.addEventListener("keydown", e => {
     const key = e.key.toLowerCase();
-    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(key)) { loadLevel(Number(key) - 1); return; }
+    if (["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(key)) { loadLevel(Number(key) - 1); return; }
     if (key === "r") { loadLevel(allCleared ? 0 : levelIndex); return; }
-    if (allCleared) return;
+    if (allCleared || poemState === "boxing") return;
 
     const lv = levels[levelIndex];
     const moves = {
@@ -385,6 +449,34 @@
         return;
       }
       if (lv.canPush && target !== "牆" && !isDoorCell(nx, ny)) {
+        if (lv.multiPush) {
+          let ex = nx, ey = ny;
+          while (grid[ey][ex] !== "　" && grid[ey][ex] !== "牆" && !isDoorCell(ex, ey)) {
+            ex += dir.x;
+            ey += dir.y;
+          }
+          const hitOuterWall = grid[ey][ex] === "牆" && (ey === 0 || ey === grid.length - 1 || ex === 0 || ex === grid[0].length - 1);
+          const frontChar = grid[ey - dir.y][ex - dir.x];
+          if (lv.isPoemPower && poemState === "ready" && hitOuterWall && "文字就是力量".includes(frontChar)) {
+            grid[ey][ex] = "　";
+            doorPos = { x: ex, y: ey };
+            doorUnlocked = true;
+          }
+          if (grid[ey][ex] === "　") {
+            let cx = ex, cy = ey;
+            while (cx !== nx || cy !== ny) {
+              grid[cy][cx] = grid[cy - dir.y][cx - dir.x];
+              cx -= dir.x;
+              cy -= dir.y;
+            }
+            grid[ny][nx] = "我";
+            grid[py][px] = "　";
+            px = nx; py = ny;
+            updateDoorState();
+            render();
+          }
+          return;
+        }
         const bx = nx + dir.x, by = ny + dir.y;
         if (grid[by][bx] === "　" && !isDoorCell(bx, by)) {
           grid[by][bx] = target; grid[ny][nx] = "我"; grid[py][px] = "　";
@@ -415,17 +507,16 @@
 
     if (e.code === "Space" && lv.canDelete) {
       e.preventDefault();
-      const tx = px + dir.x, ty = py + dir.y;
-      const target = grid[ty][tx];
-      if (!isDoorCell(tx, ty) && target !== "牆" && target !== "　") {
-        grid[ty][tx] = "　";
-        updateDoorState();
-        render();
-      }
-    }
-  });
-
-  loadLevel(0);
+const tx = px + dir.x, ty = py + dir.y;
+const target = grid[ty][tx];
+if (!isDoorCell(tx, ty) && target !== "牆" && target !== "　") {
+grid[ty][tx] = "　";
+updateDoorState();
+render();
+}
+}
+});
+loadLevel(0);
 </script>
 <style>
   #board {
